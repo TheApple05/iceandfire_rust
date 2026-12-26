@@ -15,9 +15,14 @@ It includes:
 
 ## What changed in this fork
 
-The 26.4.1 update keeps the original port's save identifiers. The latest preview adds the Blocks and Items creative tabs,
+The 26.4.1 update keeps the original port's save identifiers. The fork adds the Blocks and Items creative tabs,
 middle-click aliases for 29 spawn eggs, dragon courtship, 19 loom patterns, the 38 main advancements and 309 recipe unlocks.
 It also changes how colonies save, how staff edits are checked, and how the game handles failed egg and horn transfers.
+
+Preview .8 adds scribe houses to all five village pools and repairs the purple dragonscale block drop.
+It brings back filled horn, bound crystal and drawn bow models, fixes bestiary diagrams and page layout,
+and uses server food tags for five species. Put a bestiary and manuscripts in an Ice and Fire lectern.
+Each Survival purchase costs three manuscripts.
 
 To breed dragons, feed a stage 4 or 5 pair of the same species and opposite sexes their matching stew.
 Use fire stew for fire dragons, frost stew for ice dragons and lightning stew for lightning dragons.
@@ -28,7 +33,11 @@ Put the resulting pattern, a banner and a dye into a loom.
 
 ## Install
 
-**Use preview .7 or later.** In a fresh 26.4.1 instance, .6 fell back to vanilla resources when it could not resolve three required block tags. Earlier previews share those references. Preview .7 supplies the missing tags and passes an offline check against the captured registry. A new client launch is still needed to confirm startup.
+**Use [preview .8](https://github.com/TheApple05/iceandfire_rust/releases/tag/v2.1.13-horizon.8).** Preview .7 fixed a resource failure that stopped .6 before the title screen.
+Both .7 and .8 reached gameplay on Windows and reopened fresh saves. The red fire banner and two bestiary pages bought
+in Survival persisted in .8. One initial manual save exceeded the test interface's 10-second timeout.
+Later saves succeeded. See the [audit](https://github.com/TheApple05/iceandfire_rust/releases/download/v2.1.13-horizon.8/Audit.md)
+for tested behavior and remaining gaps.
 
 1. Create a separate Horizon instance for Nightly `0342a42`. Start with a fresh world. Keep backups of existing saves with their original game and mod versions.
 2. Download the `.hmod` from [this fork’s releases](https://github.com/TheApple05/iceandfire_rust/releases) and add it to the instance as a local mod.
