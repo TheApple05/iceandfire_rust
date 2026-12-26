@@ -1242,7 +1242,7 @@ pub fn interact(host: &mut dyn ServerHost, id: u32, stack: Option<&ItemStack>, h
         }
         // An unbound summoning crystal of its kind binds it.
         crystal if super::tools::crystal_kind(crystal).is_some_and(|k| Some(k) == kind_of(host, entity))
-            && stack.is_some_and(|s| !super::tools::bound(host, s)) =>
+            && stack.is_some_and(|s| !super::tools::bound(s)) =>
         {
             if let Some(s) = stack {
                 super::tools::bind(host, player, entity, s, hand);

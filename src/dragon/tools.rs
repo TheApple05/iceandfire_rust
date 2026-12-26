@@ -228,9 +228,23 @@ impl ItemPart for HornPart {
 
 // ---- the summoning crystals ----
 
-/// Whether a crystal holds a dragon (`hasDragon`: any key of its tag with "Dragon" in it).
-pub fn bound(host: &dyn ServerHost, stack: &ItemStack) -> bool {
-    custom_data(host, stack).is_some_and(|c| c.keys().any(|k| k.to_string().is_ok_and(|k| k.contains("Dragon"))))
+/// Both sides use the original hasDragon rule, including older crystals with numbered keys.
+fn has_dragon(data: &Compound) -> bool {
+    data.keys().any(|k| k.to_string_lossy().contains("Dragon"))
+}
+
+pub fn bound(stack: &ItemStack) -> bool {
+    custom_data_ref(stack).is_some_and(has_dragon)
+}
+
+/// Reading the saved tag also handles items created before the dynamic models were added.
+pub const BINDING_PROPERTY: &str = "iceandfire_rust:dragon_binding";
+
+pub fn binding_model(data: &Compound) -> Option<&'static str> {
+    if let Some(Tag::String(id)) = data.get(&"DragonHornEntityID".into()) {
+        return DragonKind::of_type(&id.to_string_lossy()).map(DragonKind::prefix);
+    }
+    has_dragon(data).then_some("bound")
 }
 
 /// Its owner binds `dragon` to the unbound crystal `stack` (`EntityDragonBase.mobInteract`).
@@ -274,8 +288,7 @@ fn summon(host: &mut dyn ServerHost, player: u128, stack: &ItemStack, hand: Hand
         if dragon.level(&*host).map(|l| l.dimension_id().to_string()) != Some(dimension.clone()) {
             continue;
         }
-        let _ = dragon.teleport_to(host, at, Some([yaw, 0.0]));
-        moved = true;
+        moved |= dragon.teleport_to(host, at, Some([yaw, 0.0]));
     }
     if moved {
         sound_at(host, pe, "minecraft:entity.enderman.teleport", SoundSource::Players, 1.0, 1.0);
@@ -306,5 +319,28 @@ pub fn register(r: &mut dyn Registrar) {
     for id in ["iceandfire:summoning_crystal_fire", "iceandfire:summoning_crystal_ice", "iceandfire:summoning_crystal_lightning"] {
         let key = r.item_key(id);
         r.attach_item_part(key, "summoning_crystal", Arc::new(CrystalPart));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn horn_and_crystal_models_follow_existing_saved_tags() {
+        let mut data = Compound::new();
+        data.insert("OtherMod".into(), Tag::Int(1));
+        assert_eq!(binding_model(&data), None);
+        for kind in DragonKind::ALL {
+            data.insert("DragonHornEntityID".into(), Tag::String(kind.entity_type().into()));
+            assert_eq!(binding_model(&data), Some(kind.prefix()));
+        }
+        data.insert("DragonHornEntityID".into(), Tag::String("other:unknown".into()));
+        assert_eq!(binding_model(&data), None);
+        data.remove(&"DragonHornEntityID".into());
+        data.insert("Dragon2".into(), Tag::Compound(Compound::new()));
+        assert_eq!(binding_model(&data), Some("bound"));
+        data.remove(&"Dragon2".into());
+        assert_eq!(binding_model(&data), None);
     }
 }

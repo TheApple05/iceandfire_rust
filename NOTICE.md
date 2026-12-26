@@ -56,3 +56,8 @@ The 19 banner and shield patterns in `assets/iceandfire/textures/entity/` are fr
 [Ice and Fire source revision](https://github.com/AlexModGuy/Ice_and_Fire/tree/d3a6fda1413942ab7d182a330b79d444e982765d/src/main/resources/assets/iceandfire/textures/entity).
 The fork adapts their recipes and tags for the 26.4.1 loom. The pattern items refer to a vanilla
 model provided by the game. The original Ice and Fire terms apply.
+
+### Dragon equipment models
+
+The horn, crystal and dragonbone bow variants use the original [Ice and Fire item textures and model transforms](https://github.com/AlexModGuy/Ice_and_Fire/tree/d3a6fda1413942ab7d182a330b79d444e982765d/src/main/resources/assets/iceandfire).
+This fork adapts their model selection to the 26.4.1 item format. The original Ice and Fire terms apply.

@@ -647,6 +647,20 @@ impl Hooks for Mod {
         answer
     }
 
+    fn register_select_item_model_property(
+        &self,
+        _context: &RegistrationContext,
+        event: &mut mod_api::RegisterSelectItemModelPropertyEvent<'_>,
+    ) {
+        event.properties.push(dragon::tools::BINDING_PROPERTY.into());
+    }
+
+    fn item_model_select_property(&self, _host: &dyn ClientHost, event: &mut mod_api::ItemModelSelectPropertyEvent<'_>) {
+        if event.property == dragon::tools::BINDING_PROPERTY {
+            *event.value = dragon::tools::custom_data_ref(event.stack).and_then(dragon::tools::binding_model).map(str::to_owned);
+        }
+    }
+
     fn edit_creative_mode_tab_contents(&self, host: &dyn mod_api::Host, event: &mut mod_api::EditCreativeModeTabContentsEvent<'_>) {
         creature::hide_legacy_eggs(host, event);
     }
