@@ -1217,6 +1217,9 @@ impl Hooks for Mod {
 
     /// A hippogryph that hurt something plays its strike.
     fn living_damage_post(&self, _level: &mut dyn LevelRandomHost, event: &mut LivingDamagePostEvent<'_>) {
+        if event.source.damage_type == "minecraft:trident" && event.container.new_damage() > 0.0 {
+            tide_trident::damaged(event.source.direct, event.source.causing);
+        }
         // A blow that landed on a myrmex: its hive's bookkeeping (`setLastHurtByMob`).
         creature::myrmex::landed(event.entity as u32, event.source.causing, event.container.new_damage());
         // A blow may rear a dread horse.

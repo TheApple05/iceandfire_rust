@@ -379,6 +379,16 @@ pub fn undo_zombie_setup(host: &mut dyn ServerHost, living: mod_api::LivingRef) 
     }
 }
 
+/// The template mob's owner is assigned through NBT, outside vanilla's tame trigger.
+fn award_taming(host: &mut dyn ServerHost, mob: mod_api::LivingRef, owner: u128, species: &str) {
+    if mob.owner(&*host) == Some(owner)
+        && let Some(player) = host.player(owner)
+        && let Ok(id) = Identifier::from_parts("iceandfire", &format!("iceandfire/tame_{species}"))
+    {
+        player.award_advancement(host, &id, Some("tamed"));
+    }
+}
+
 /// Gives `mob` Ice and Fire's goals in place of its template's (its `registerGoals`).
 pub fn set_goals(host: &mut dyn ServerHost, mob: MobRef, goals: &[(i32, GoalSpec)], targets: &[(i32, GoalSpec)]) {
     let _ = host;

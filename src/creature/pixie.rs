@@ -662,6 +662,7 @@ fn take(host: &mut dyn ServerHost, entity: EntityRef, living: LivingRef, item: E
         let mut nbt = Compound::new();
         nbt.insert("Owner".into(), Tag::IntArray(crate::dragon::egg::uuid_ints(uuid).to_vec()));
         merge(host, entity, living, nbt);
+        super::award_taming(host, living, uuid, "pixie");
     }
     set_held(host, living, stack.shrink(1));
     let _ = item.discard(host);

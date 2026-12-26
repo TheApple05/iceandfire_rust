@@ -768,6 +768,7 @@ pub fn interact(host: &mut dyn ServerHost, id: u32, stack_in_hand: Option<&ItemS
             let mut nbt = Compound::new();
             nbt.insert("Owner".into(), Tag::IntArray(crate::dragon::egg::uuid_ints(player.uuid()).to_vec()));
             merge(host, entity, living, nbt);
+            super::award_taming(host, living, player.uuid(), "hippocampus");
             particles(host, entity, 0, 6, None);
         }
         result = InteractionResult::Success;

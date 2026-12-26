@@ -448,6 +448,7 @@ pub fn tick(host: &mut dyn ServerHost, id: u32) {
                 let mut nbt = Compound::new();
                 nbt.insert("Owner".into(), Tag::IntArray(crate::dragon::egg::uuid_ints(uuid).to_vec()));
                 merge(host, entity, living, nbt);
+                super::award_taming(host, living, uuid, "amphithere");
                 hearts(host, entity);
                 if target.is_some_and(|t| t.entity().id() == r.id()) {
                     let _ = mob.set_target(host, None);

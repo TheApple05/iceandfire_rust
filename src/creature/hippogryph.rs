@@ -894,6 +894,7 @@ fn seek_food(host: &mut dyn ServerHost, entity: EntityRef, living: LivingRef, mo
         nbt.insert("Owner".into(), Tag::IntArray(crate::dragon::egg::uuid_ints(uuid).to_vec()));
         nbt.insert("Sitting".into(), Tag::Byte(1));
         merge(host, entity, living, nbt);
+        super::award_taming(host, living, uuid, "hippogryph");
         let _ = mob.set_target(host, None);
         data.set(flag::SITTING, true);
         particles(host, entity, 0, 7);

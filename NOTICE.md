@@ -43,5 +43,9 @@ TheApple05 maintains the 26.4.1 fork. Changes from December 26, 2026 onward are 
 as source at <https://github.com/TheApple05/iceandfire_rust> under the same terms.
 The original port targeted Minecraft 26.3.
 
+The fork adapts advancement definitions from the [original 2.1.13 beta 5 source](https://github.com/AlexModGuy/Ice_and_Fire/tree/d3a6fda1413942ab7d182a330b79d444e982765d).
+The definitions in `data/iceandfire/advancement/` use the 26.4.1 predicate format, current item
+and tag IDs, and the port's taming and projectile events. They retain the original Ice and Fire terms.
+
 Minecraft is a trademark of Mojang. This project contains no code,
 assets or data from Minecraft; players bring their own copy of the game.

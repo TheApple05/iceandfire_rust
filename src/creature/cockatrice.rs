@@ -673,6 +673,7 @@ fn stare(
                 let mut nbt = Compound::new();
                 nbt.insert("Owner".into(), Tag::IntArray(crate::dragon::egg::uuid_ints(uuid).to_vec()));
                 merge(host, entity, living, nbt);
+                super::award_taming(host, living, uuid, "cockatrice");
             }
             let _ = mob.set_target(host, None);
             data.target = 0;

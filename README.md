@@ -13,6 +13,16 @@ It includes:
 - their gear, blocks and structures;
 - the bestiary.
 
+## What changed in this fork
+
+The 26.4.1 update keeps the original port's save identifiers. The latest preview adds the Blocks and Items creative tabs,
+middle-click aliases for 29 spawn eggs, dragon courtship, the 38 main advancements and 309 recipe unlocks.
+It also changes how colonies save, how staff edits are checked, and how the game handles failed egg and horn transfers.
+
+To breed dragons, feed a stage 4 or 5 pair of the same species and opposite sexes their matching stew.
+Use fire stew for fire dragons, frost stew for ice dragons and lightning stew for lightning dragons.
+Keep both awake, standing and close together. Nest blocks replace only bare soil with mob griefing enabled.
+
 ## Install
 
 1. Create a separate Horizon instance for Nightly `0342a42`. Start with a fresh world. Keep backups of existing saves with their original game and mod versions.
