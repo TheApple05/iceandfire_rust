@@ -40,12 +40,11 @@ pub(crate) fn custom_data(host: &dyn mod_api::Host, stack: &ItemStack) -> Option
 
 /// `stack` with `custom` as its custom data; an emptied tag stays, empty, as Ice and Fire leaves
 /// it (`setTag(new CompoundTag())`).
-fn with_custom_data(stack: &ItemStack, custom: Compound) -> ItemStack {
+fn put_custom_data(host: &mut dyn ServerHost, player: PlayerRef, hand: Hand, stack: &ItemStack, custom: Compound) -> bool {
     let mut out = stack.clone();
     let mut patch = Compound::new();
     patch.insert("minecraft:custom_data".into(), Tag::Compound(custom));
-    let _ = out.apply_components(&patch);
-    out
+    out.apply_components(&patch).is_ok() && put_in_hand(host, player, hand, out)
 }
 
 fn string(c: &Compound, key: &str) -> String {
@@ -73,10 +72,8 @@ pub(crate) fn saved_name(nbt: &Compound) -> Option<String> {
     }
 }
 
-fn put_in_hand(host: &mut dyn ServerHost, player: PlayerRef, hand: Hand, stack: ItemStack) {
-    if let Some(l) = host.living(player.entity()) {
-        let _ = l.set_hand_item(host, hand, Some(stack));
-    }
+fn put_in_hand(host: &mut dyn ServerHost, player: PlayerRef, hand: Hand, stack: ItemStack) -> bool {
+    host.living(player.entity()).is_some_and(|l| matches!(l.set_hand_item(host, hand, Some(stack)), Ok(true)))
 }
 
 fn swing(host: &mut dyn ServerHost, player: PlayerRef, hand: Hand) {
@@ -154,15 +151,18 @@ pub fn capture(host: &mut dyn ServerHost, player: PlayerRef, dragon: EntityRef, 
     custom.insert("EntityTag".into(), Tag::Compound(nbt));
     custom.insert("DragonHornEntityID".into(), Tag::String(kind.as_str().into()));
     // Its Ice and Fire data beside its save, for the dragon that comes out.
-    if let Ok(data) = DRAGON.get(host, Holder::Entity(dragon.id()))
-        && let Ok(encoded) = super::encode(&data)
-    {
-        custom.insert("IafDragon".into(), Tag::Compound(encoded));
+    let Ok(data) = DRAGON.get(host, Holder::Entity(dragon.id())) else { return };
+    let Ok(encoded) = super::encode(&data) else { return };
+    custom.insert("IafDragon".into(), Tag::Compound(encoded));
+    if !put_custom_data(host, player, hand, stack, custom) {
+        return;
     }
-    put_in_hand(host, player, hand, with_custom_data(stack, custom));
+    if !dragon.discard(host) {
+        let _ = put_in_hand(host, player, hand, stack.clone());
+        return;
+    }
     swing(host, player, hand);
     sound_at(host, player.entity(), "minecraft:entity.zombie_villager.converted", SoundSource::Neutral, 3.0, 0.75);
-    let _ = dragon.discard(host);
 }
 
 /// The dragon in the horn comes out on the top of the block at `pos`, facing away from the player.
@@ -170,7 +170,7 @@ fn release(host: &mut dyn ServerHost, player: u128, stack: &ItemStack, hand: Han
     let Some(player) = host.player(player) else { return };
     let Some(mut custom) = custom_data(&*host, stack) else { return };
     let kind = string(&custom, "DragonHornEntityID");
-    if kind.is_empty() {
+    if DragonKind::of_type(&kind).is_none() {
         return;
     }
     let Some(Tag::Compound(saved)) = custom.get(&"EntityTag".into()).cloned() else { return };
@@ -184,16 +184,28 @@ fn release(host: &mut dyn ServerHost, player: u128, stack: &ItemStack, hand: Han
     nbt.insert("Rotation".into(), Tag::List(vec![Tag::Float((180.0 + facing).to_bits()), Tag::Float(0f32.to_bits())]));
     let at = [pos[0] as f64 + 0.5, pos[1] as f64 + 1.0, pos[2] as f64 + 0.5];
     let dimension = level.dimension_id().to_string();
+    // Older horns may only contain the vanilla save. Never erase unreadable mod data.
+    let data = match custom.get(&"IafDragon".into()) {
+        None => None,
+        Some(Tag::Compound(d)) => {
+            let Ok(data) = super::decode(d) else { return };
+            Some(data)
+        }
+        _ => return,
+    };
     let Some(id) = host.summon(&dimension, &kind, at, nbt) else { return };
-    if let Some(Tag::Compound(d)) = custom.get(&"IafDragon".into())
-        && let Ok(data) = super::decode(d)
+    if let Some(data) = data
+        && DRAGON.set(host, Holder::Entity(id), data).is_err()
     {
-        let _ = DRAGON.set(host, Holder::Entity(id), data);
+        super::egg::undo_spawn(host, id);
+        return;
     }
     for key in ["DragonHornEntityID", "EntityTag", "EntityUUID", "IafDragon"] {
         custom.remove(&key.into());
     }
-    put_in_hand(host, player, hand, with_custom_data(stack, custom));
+    if !put_custom_data(host, player, hand, stack, custom) {
+        super::egg::undo_spawn(host, id);
+    }
 }
 
 struct HornPart;
@@ -228,7 +240,9 @@ pub fn bind(host: &mut dyn ServerHost, player: PlayerRef, dragon: EntityRef, sta
     }
     let mut custom = custom_data(&*host, stack).unwrap_or_default();
     custom.insert("Dragon".into(), Tag::Compound(tag));
-    put_in_hand(host, player, hand, with_custom_data(stack, custom));
+    if !put_custom_data(host, player, hand, stack, custom) {
+        return;
+    }
     sound_at(host, dragon, "minecraft:item.bottle.fill_dragonbreath", SoundSource::Neutral, 1.0, 1.0);
     swing(host, player, hand);
 }
@@ -265,7 +279,7 @@ fn summon(host: &mut dyn ServerHost, player: u128, stack: &ItemStack, hand: Hand
         sound_at(host, pe, "minecraft:block.glass.break", SoundSource::Players, 1.0, 1.0);
         swing(host, player, hand);
         let _ = player.action_bar(host, Text::translate("message.iceandfire.dragonTeleport", Vec::new()));
-        put_in_hand(host, player, hand, with_custom_data(stack, Compound::new()));
+        let _ = put_custom_data(host, player, hand, stack, Compound::new());
     }
 }
 
