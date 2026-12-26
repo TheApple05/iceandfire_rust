@@ -574,9 +574,13 @@ impl Hooks for Mod {
 
     /// Dragons grow, fly and breathe; eggs incubate. Their template's tick still runs.
     fn entity_tick_pre(&self, host: &mut dyn ServerHost, event: &mut EntityTickPreEvent<'_>) -> Flow {
-        if event.kind.starts_with("iceandfire:") {
-            creature::goals::ticked(event.entity);
+        if !event.kind.starts_with("iceandfire:") {
+            if event.kind == "minecraft:chicken" {
+                cockatrice::chicken_tick(host, event.entity);
+            }
+            return Flow::Continue;
         }
+        creature::goals::ticked(event.entity);
         if let Some(kind) = DragonKind::of_type(event.kind) {
             server::tick(host, event.entity, kind);
         } else if event.kind == egg::EGG_TYPE {
@@ -590,8 +594,6 @@ impl Hooks for Mod {
             hippogryph::tick(host, event.entity);
         } else if event.kind == cockatrice::TYPE {
             cockatrice::tick(host, event.entity);
-        } else if event.kind == "minecraft:chicken" {
-            cockatrice::chicken_tick(host, event.entity);
         } else if event.kind == amphithere::TYPE {
             amphithere::tick(host, event.entity);
         } else if dread::is_dread(event.kind) {
