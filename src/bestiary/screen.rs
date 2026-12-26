@@ -24,7 +24,6 @@ pub(super) const D1: &str = "iceandfire:gui/bestiary/drawings_1";
 /// The text's colour, the title's, and the register's labels (`0X303030`, `0X7A756A`, white).
 const INK: u32 = 0xFF30_3030;
 const TITLE: u32 = 0xFF7A_756A;
-const WHITE: u32 = 0xFFFF_FFFF;
 
 /// The book as it is open.
 struct Book {
@@ -340,7 +339,7 @@ pub fn render(host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
         let v = if right { 64.0 } else { 77.0 };
         let _ = draw.sprite(WIDGETS, [u, v, 23.0, 10.0], layout.rect(x as f32, y as f32, 23.0, 10.0), None);
     }
-    // `IndexPageButton`s: the register's spread, 160 × 32, the name centred in white.
+    // `IndexPageButton`s: the register's spread, 160 × 32, the name centred on parchment.
     if book.index {
         for (i, &kind) in book.kinds.iter().enumerate() {
             let i = i as i32;
@@ -355,7 +354,7 @@ pub fn render(host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
             let scale = (150.0 / width.max(1.0)).min(1.0);
             let left = (x + 80) as f32 - (width * scale * 0.5).floor();
             let [tx, ty, ..] = layout.rect(left, (y + 12) as f32, 0.0, 0.0);
-            draw.text_scaled(&label, [tx, ty], WHITE, true, scale * layout.scale);
+            draw.text_scaled(&label, [tx, ty], INK, false, scale * layout.scale);
         }
     }
 }

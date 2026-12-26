@@ -279,7 +279,7 @@ impl BlockEntityPart for LecternPart {
                 continue;
             }
             let hovered = mouse[0] >= row[0] && mouse[1] >= row[1] && mouse[0] < row[0] + 108.0 && mouse[1] < row[1] + 19.0;
-            let (v, name_color, cost_color) = if hovered { (204.0, 0xFFFF_FF80, 0xFFFF_FF80) } else { (166.0, 0xFF68_5E4A, 0xFF9F_988C) };
+            let (v, ink) = if hovered { (204.0, 0xFF82_310D) } else { (166.0, 0xFF55_4834) };
             let _ = draw.sprite(GUI, [0.0, v, 108.0, 19.0], [row[0], row[1], 108.0, 19.0], None);
             let _ = draw.sprite(GUI, [16.0 * k as f32, 223.0, 16.0, 16.0], [row[0] + 1.0, row[1] + 1.0, 16.0, 16.0], None);
             let name = host.translate(&format!("bestiary.{}", KINDS[page as usize].0)).unwrap_or_default();
@@ -289,8 +289,8 @@ impl BlockEntityPart for LecternPart {
             let width = (cost_x - name_x - 2.0).min(80.0);
             let scale = (width / draw.text_width(&name).max(1.0)).clamp(0.0, 1.0);
             let top = row[1] + 6.0;
-            draw.text_scaled(&name, [name_x, top + 4.0 * (1.0 - scale)], name_color, false, scale);
-            draw.text(&cost, [cost_x, top], cost_color, true);
+            draw.text_scaled(&name, [name_x, top + 4.0 * (1.0 - scale)], ink, false, scale);
+            draw.text(&cost, [cost_x, top], ink, false);
         }
         let title = host.translate("block.iceandfire.lectern").unwrap_or_else(|| "Lectern".to_string());
         draw.text(&title, [x + 12.0, y + 4.0], 0xFF40_4040, false);
