@@ -28,6 +28,8 @@ Put the resulting pattern, a banner and a dye into a loom.
 
 ## Install
 
+**Use preview .7 or later.** In a fresh 26.4.1 instance, .6 fell back to vanilla resources when it could not resolve three required block tags. Earlier previews share those references. Preview .7 supplies the missing tags and passes an offline check against the captured registry. A new client launch is still needed to confirm startup.
+
 1. Create a separate Horizon instance for Nightly `0342a42`. Start with a fresh world. Keep backups of existing saves with their original game and mod versions.
 2. Download the `.hmod` from [this fork’s releases](https://github.com/TheApple05/iceandfire_rust/releases) and add it to the instance as a local mod.
 3. Review the source before trusting native code. The launcher compiles the mod locally and runs it with your account’s permissions.
