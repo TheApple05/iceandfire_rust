@@ -37,6 +37,42 @@ use mod_api::{
 use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
 
+/// Tag names survive a data reload. Always ask the server for current membership.
+struct FoodTag(&'static str, std::sync::OnceLock<mod_api::TagKey>);
+
+impl FoodTag {
+    const fn new(id: &'static str) -> Self {
+        Self(id, std::sync::OnceLock::new())
+    }
+
+    fn key(&self, host: &dyn ServerHost) -> Option<mod_api::TagKey> {
+        if let Some(key) = self.1.get() {
+            return Some(*key);
+        }
+        let key = host.tags().key(&Identifier::parse(self.0).ok()?)?;
+        let _ = self.1.set(key);
+        Some(key)
+    }
+
+    // An item can change or disappear while the creature is walking to it.
+    fn eat_one(&self, host: &mut dyn ServerHost, item: mod_api::ItemEntityRef) -> bool {
+        let Some(stack) = item.stack(host) else { return false };
+        if !self.matches(host, Some(&stack)) {
+            return false;
+        }
+        match stack.shrink(1) {
+            Some(rest) => matches!(item.set_stack(host, rest), Ok(true)),
+            None => item.entity().discard(host),
+        }
+    }
+
+    fn matches(&self, host: &dyn ServerHost, stack: Option<&ItemStack>) -> bool {
+        stack.is_some_and(|s| {
+            self.key(host).and_then(|key| host.tags().is_in_tag(s.item(), key)) == Some(true)
+        })
+    }
+}
+
 /// A creature's state beyond its template's.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CreatureData {
