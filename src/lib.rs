@@ -647,6 +647,10 @@ impl Hooks for Mod {
         answer
     }
 
+    fn edit_creative_mode_tab_contents(&self, host: &dyn mod_api::Host, event: &mut mod_api::EditCreativeModeTabContentsEvent<'_>) {
+        creature::hide_legacy_eggs(host, event);
+    }
+
     /// A dragon egg item places its egg; Ice and Fire's spawn eggs spawn their mobs.
     fn use_item_on_block(&self, host: HostSide, event: &mut UseItemOnBlockEvent<'_>) -> Flow {
         if event.phase != UsePhase::ItemAfterBlock {
@@ -1447,8 +1451,15 @@ impl Hooks for Mod {
         }
     }
 
+    fn client_player_logging_out(&self, _host: &mut dyn ClientHost, _event: &mut mod_api::ClientPlayerLoggingOutEvent) {
+        dragon::controls::disconnect();
+        creature::siren_charm::client_forget();
+    }
+
     /// A leaving player's passengers get off.
     fn player_logged_out(&self, host: &mut dyn ServerHost, event: &mut mod_api::PlayerLoggedOutEvent<'_>) {
+        ride::logged_out(event.player);
+        creature::myrmex::staff::logged_out(event.player);
         events::logged_out(host, event.player);
         // A trade left open ends with its trader.
         creature::myrmex::menu_closed(event.player, "minecraft:merchant");

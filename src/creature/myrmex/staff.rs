@@ -655,6 +655,10 @@ pub fn client_tick(host: &mut dyn ClientHost) {
     }
 }
 
+pub fn logged_out(player: u128) {
+    EDITS.lock().unwrap_or_else(|p| p.into_inner()).remove(&player);
+}
+
 pub fn forget_all() {
     EDITS.lock().unwrap_or_else(|p| p.into_inner()).clear();
     CLOSE.store(false, Ordering::SeqCst);
