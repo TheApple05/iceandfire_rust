@@ -1,6 +1,6 @@
 # Notices
 
-This is a Horizon (Rust) rewrite of **Ice and Fire** 2.1.13 for Minecraft 26.3. It is not made or endorsed
+This is a Horizon (Rust) rewrite of **Ice and Fire** 2.1.13 for Minecraft 26.4.1. It is not made or endorsed
 by the original authors.
 
 ## Ice and Fire
@@ -39,5 +39,9 @@ terms as the work it comes from:
 - the Ice and Fire licence for the whole;
 - LGPL-3.0-or-later for the parts from Community Edition.
 
-Every change is published there as source. Minecraft is a trademark of Mojang. This project contains no code,
+TheApple05 maintains the 26.4.1 fork. Changes from December 26, 2026 onward are published
+as source at <https://github.com/TheApple05/iceandfire_rust> under the same terms.
+The original port targeted Minecraft 26.3.
+
+Minecraft is a trademark of Mojang. This project contains no code,
 assets or data from Minecraft; players bring their own copy of the game.

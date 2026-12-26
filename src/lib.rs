@@ -1594,12 +1594,15 @@ impl Hooks for Mod {
 
     /// Hippocampi never drown (`canDrownInFluidType` false): Horizon's air logic goes by their wolf
     /// template, so they are told they breathe, and their air fills as on land.
-    fn living_breathe(&self, _context: &dyn mod_api::LoopContext, event: &mut mod_api::LivingBreatheEvent<'_>) {
-        // A siren breathes under water too (`canBreatheUnderwater`).
-        if event.kind == creature::hippocampus::TYPE
-            || event.kind == creature::siren::TYPE
-            || event.kind == creature::sea_serpent::TYPE
-            || skull::is_type(event.kind)
+    fn living_breathe(&self, host: &mut dyn ServerHost, event: &mut mod_api::LivingBreatheEvent) {
+        if event.can_breathe && event.refill >= 4 {
+            return;
+        }
+        let Some(kind) = event.entity.entity().kind(&*host).map(|k| k.id(&*host)) else { return };
+        if kind == creature::hippocampus::TYPE
+            || kind == creature::siren::TYPE
+            || kind == creature::sea_serpent::TYPE
+            || skull::is_type(&kind)
         {
             event.can_breathe = true;
             event.refill = event.refill.max(4);
