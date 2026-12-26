@@ -49,3 +49,10 @@ and tag IDs, and the port's taming and projectile events. They retain the origin
 
 Minecraft is a trademark of Mojang. This project contains no code,
 assets or data from Minecraft; players bring their own copy of the game.
+
+### Loom patterns
+
+The 19 banner and shield patterns in `assets/iceandfire/textures/entity/` are from the same
+[Ice and Fire source revision](https://github.com/AlexModGuy/Ice_and_Fire/tree/d3a6fda1413942ab7d182a330b79d444e982765d/src/main/resources/assets/iceandfire/textures/entity).
+The fork adapts their recipes and tags for the 26.4.1 loom. The pattern items refer to a vanilla
+model provided by the game. The original Ice and Fire terms apply.
