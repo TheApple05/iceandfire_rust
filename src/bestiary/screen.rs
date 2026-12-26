@@ -136,11 +136,10 @@ impl<'a> Painter<'a> {
         self.pop();
     }
 
-    /// `font.drawInBatch` at (x, y) under the pose. The API draws no scaled text (its pose
-    /// operations aren't exported), so the text keeps the game's size where the pose puts it.
+    /// Scale the glyphs about the same transformed origin as the illustrations.
     fn text(&mut self, text: &str, x: f32, y: f32, argb: u32, shadow: bool) {
         let at = self.at(x, y);
-        self.draw.text(text, at, argb, shadow);
+        self.draw.text_scaled(text, at, argb, shadow, self.pose[0]);
     }
 }
 
@@ -264,7 +263,7 @@ fn text(p: &mut Painter, host: &dyn ClientHost, kind: usize, lines: &[String]) {
     }
     let title = host.translate(&format!("bestiary.{}", KINDS[kind].0)).unwrap_or_default();
     let width = p.draw.text_width(&title);
-    let scale = if width <= 100.0 { 2.0 } else { width * 0.0125 };
+    let scale = (200.0 / width.max(1.0)).min(2.0);
     p.push();
     p.scale(scale, scale);
     p.text(&title, 10.0, 2.0, TITLE, false);

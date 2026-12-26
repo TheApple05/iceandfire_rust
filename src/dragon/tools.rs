@@ -28,14 +28,17 @@ pub fn crystal_kind(item: &str) -> Option<DragonKind> {
     }
 }
 
-/// The stack's `minecraft:custom_data` (Ice and Fire's item tag).
-pub(crate) fn custom_data(host: &dyn mod_api::Host, stack: &ItemStack) -> Option<Compound> {
-    let nbt = stack.to_nbt(host)?;
-    let Some(Tag::Compound(components)) = nbt.get(&"components".into()) else { return None };
-    match components.get(&"minecraft:custom_data".into()) {
-        Some(Tag::Compound(c)) => Some(c.clone()),
+/// Read the stack's custom data without serializing an entire dragon for each frame or tick.
+pub(crate) fn custom_data_ref(stack: &ItemStack) -> Option<&Compound> {
+    match stack.components()?.as_nbt().get(&"minecraft:custom_data".into()) {
+        Some(Tag::Compound(c)) => Some(c),
         _ => None,
     }
+}
+
+/// Editable copy for a registered stack, as with ItemStack::to_nbt.
+pub(crate) fn custom_data(host: &dyn mod_api::Host, stack: &ItemStack) -> Option<Compound> {
+    custom_data_ref(stack).filter(|_| !stack.item().id(host).is_empty()).cloned()
 }
 
 /// `stack` with `custom` as its custom data; an emptied tag stays, empty, as Ice and Fire leaves
