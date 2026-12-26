@@ -442,6 +442,7 @@
   "item.iceandfire.ectoplasm": "심령체",
   "item.iceandfire.ghost_ingot": "환영의 주괴",
   "item.iceandfire.ghost_ingot.desc_0": "§6레어 드랍§r",
+  "entity.iceandfire.ghost_sword": "환영의 검",
   "item.iceandfire.ghost_sword": "환영의 검",
   "item.iceandfire.ghost_sword.desc_0": "블록을 통과하는 검을 발사한다",
   "item.iceandfire.ghost_sword.desc_1": "발사된 검이 추가 데미지를 입힌다",
