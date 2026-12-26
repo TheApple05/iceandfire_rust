@@ -1,5 +1,8 @@
 {
   "values": [
-    "iceandfire:amphithere"
+    {
+      "id": "iceandfire:amphithere",
+      "required": false
+    }
   ]
 }

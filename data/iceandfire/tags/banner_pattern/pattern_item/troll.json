@@ -1,5 +1,8 @@
 {
   "values": [
-    "iceandfire:troll"
+    {
+      "id": "iceandfire:troll",
+      "required": false
+    }
   ]
 }

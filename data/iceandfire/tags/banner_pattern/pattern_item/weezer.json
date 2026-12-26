@@ -1,5 +1,8 @@
 {
   "values": [
-    "iceandfire:weezer"
+    {
+      "id": "iceandfire:weezer",
+      "required": false
+    }
   ]
 }

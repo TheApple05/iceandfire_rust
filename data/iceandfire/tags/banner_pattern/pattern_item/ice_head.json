@@ -1,5 +1,8 @@
 {
   "values": [
-    "iceandfire:ice_head"
+    {
+      "id": "iceandfire:ice_head",
+      "required": false
+    }
   ]
 }

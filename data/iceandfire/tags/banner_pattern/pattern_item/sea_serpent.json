@@ -1,5 +1,8 @@
 {
   "values": [
-    "iceandfire:sea_serpent"
+    {
+      "id": "iceandfire:sea_serpent",
+      "required": false
+    }
   ]
 }

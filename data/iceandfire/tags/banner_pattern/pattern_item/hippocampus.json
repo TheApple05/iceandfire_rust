@@ -1,5 +1,8 @@
 {
   "values": [
-    "iceandfire:hippocampus"
+    {
+      "id": "iceandfire:hippocampus",
+      "required": false
+    }
   ]
 }

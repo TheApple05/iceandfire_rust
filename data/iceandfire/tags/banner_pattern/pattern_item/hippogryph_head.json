@@ -1,5 +1,8 @@
 {
   "values": [
-    "iceandfire:hippogryph_head"
+    {
+      "id": "iceandfire:hippogryph_head",
+      "required": false
+    }
   ]
 }
