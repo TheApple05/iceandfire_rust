@@ -3,7 +3,7 @@
 **Unofficial 26.4.1 fork** · [Releases](https://github.com/TheApple05/iceandfire_rust/releases) · [Original Horizon port](https://github.com/naqezis/iceandfire_rust)
 
 This fork updates naqezis’s Rust port of [Ice and Fire 2.1.13 beta 5](https://github.com/AlexModGuy/Ice_and_Fire/releases/tag/1.20.1-2.1.13-beta-5) by Raptorfarian and Alexthe666.
-It targets [Horizon Nightly 2026-12-25](https://github.com/horizon-rust/horizon/releases/tag/sdk-0342a42bd8279d6d5ba4b06ef6f3271b797f5667) (`0342a42`, Minecraft Java 26.4.1). Gameplay parity with the Forge version is incomplete.
+It targets [Horizon Nightly 2026-12-27](https://github.com/horizon-rust/horizon/releases/tag/sdk-050b30414bdb49c022cc73e0bcdee6af25f6ea6a) (`050b304`, Minecraft Java 26.4.1). Gameplay parity with the Forge version is incomplete.
 
 It includes:
 
@@ -24,6 +24,10 @@ It brings back filled horn, bound crystal and drawn bow models, fixes bestiary d
 and uses server food tags for five species. Put a bestiary and manuscripts in an Ice and Fire lectern.
 Each Survival purchase costs three manuscripts.
 
+Preview .9 separates local players’ bestiaries, mount controls, camera changes, siren effects and Myrmex staff edits.
+The staff now shows its room controls and breeding toggle. Dragon animation, torch particles and structure
+generation also use less duplicate work.
+
 To breed dragons, feed a stage 4 or 5 pair of the same species and opposite sexes their matching stew.
 Use fire stew for fire dragons, frost stew for ice dragons and lightning stew for lightning dragons.
 Keep both awake, standing and close together. Nest blocks replace only bare soil with mob griefing enabled.
@@ -33,17 +37,39 @@ Put the resulting pattern, a banner and a dye into a loom.
 
 ## Install
 
-**Use [preview .8](https://github.com/TheApple05/iceandfire_rust/releases/tag/v2.1.13-horizon.8).** Preview .7 fixed a resource failure that stopped .6 before the title screen.
-Both .7 and .8 reached gameplay on Windows and reopened fresh saves. The red fire banner and two bestiary pages bought
-in Survival persisted in .8. One initial manual save exceeded the test interface's 10-second timeout.
-Later saves succeeded. See the [audit](https://github.com/TheApple05/iceandfire_rust/releases/download/v2.1.13-horizon.8/Audit.md)
-for tested behavior and remaining gaps.
+**Use [preview .9](https://github.com/TheApple05/iceandfire_rust/releases/tag/v2.1.13-horizon.9).**
+See the [release audit](https://github.com/TheApple05/iceandfire_rust/releases/download/v2.1.13-horizon.9/Audit.md)
+for tested behavior, performance measurements and remaining gaps.
 
-1. Create a separate Horizon instance for Nightly `0342a42`. Start with a fresh world. Keep backups of existing saves with their original game and mod versions.
-2. Download the `.hmod` from [this fork’s releases](https://github.com/TheApple05/iceandfire_rust/releases) and add it to the instance as a local mod.
+Pick one download from the release that matches the exact build of your game.
+
+| Horizon Nightly | Package |
+| --- | --- |
+| Dec 27 · `050b304` | `iceandfire_rust-2.1.13-horizon.9.hmod` |
+| Dec 25 · `0342a42` | `iceandfire_rust-2.1.13-horizon.9-0342a42.hmod` |
+
+1. Create a separate instance for that nightly. Start with a fresh world. Keep backups with their original game and mod versions.
+2. Add just the matching `.hmod` to the instance as a local mod. Both files have the same mod ID.
 3. Review the source before trusting native code. The launcher compiles the mod locally and runs it with your account’s permissions.
 
 Enable only one port at a time. This fork keeps the mod ID `iceandfire_rust` and the `iceandfire:` content namespace. Remove the old mod or the separate Community Edition port from the test instance before adding this one. World migration from 26.3 has not been verified.
+
+## Confirm a manual save in a local test
+
+Horizon’s integrated server can take longer to save than its control interface waits for a reply.
+For scripted Windows tests, set `IAF_SAVE_TRACE=1` in the test process environment before launching the game.
+Use a private `--control-socket` descriptor and redirect the client’s standard error to a fresh log.
+With the world open, run the following once from this branch with Python 3.
+
+```powershell
+python tools/save.py "path/to/ctl.json" "path/to/client.log"
+```
+
+Keep the session active and avoid other saves, pauses and shutdowns during this command.
+It sends a single save request. On Horizon’s ten-second timeout, it waits up to another minute for the
+same process and save cycle to confirm the world was flushed. An unconfirmed save or a reported
+colony storage error fails the command. Keep the descriptor private because it grants local game control.
+Ordinary gameplay needs no script. Horizon’s built-in deadline is unchanged.
 
 ## Build from source
 
