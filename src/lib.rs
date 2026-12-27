@@ -790,6 +790,9 @@ impl Hooks for Mod {
     /// size is given here, the wolf's 0.6 x 0.85 (eyes at 0.68) times the scale.
     fn entity_size(&self, host: &dyn Host, event: &mut EntitySizeEvent<'_>) {
         let Some(kind) = event.entity.kind(host).map(|k| k.id(host)) else { return };
+        if !kind.starts_with("iceandfire:") {
+            return;
+        }
         // The creatures' own sizes (`EntityType.Builder.sized`), their eyes at 0.85 of their height.
         if let Some(size) = creature::myrmex::size(event.entity.id()) {
             *event.size = size;
@@ -1474,6 +1477,7 @@ impl Hooks for Mod {
         if let Some(player) = event.uuid.or_else(|| host.local_player().map(|p| p.uuid())) {
             dragon::controls::disconnect(player);
             bestiary::screen::disconnect(player);
+            creature::myrmex::staff::disconnect(player);
             dragon::camera::disconnect(player);
             creature::siren_charm::client_forget(player);
         }

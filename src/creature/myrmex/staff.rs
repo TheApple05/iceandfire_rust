@@ -325,8 +325,7 @@ impl IPayloadHandler for ClientSide {
             _ => return Ok(()),
         };
         let host = context.client_host().map_err(|e| PayloadHandleError::Failed(format!("{e:?}")))?;
-        open(host, mode, jungle);
-        *VIEW.lock().unwrap_or_else(|p| p.into_inner()) = read_view(rest);
+        open(host, mode, jungle, read_view(rest));
         Ok(())
     }
 }
@@ -412,8 +411,9 @@ enum Mode {
     AddRoom { pos: [i32; 3], facing: u8 },
 }
 
-#[derive(Clone, Copy, Debug)]
 struct Open {
+    size: [f32; 2],
+    view: Option<View>,
     mode: Mode,
     jungle: bool,
     page: usize,
@@ -421,15 +421,28 @@ struct Open {
     deleted: i32,
 }
 
-static SCREEN: LazyLock<Mutex<Option<Open>>> = LazyLock::new(|| Mutex::new(None));
-/// The GUI's size at the last frame, for the clicks.
-static SIZE: LazyLock<Mutex<[f32; 2]>> = LazyLock::new(|| Mutex::new([W, H]));
-static VIEW: LazyLock<Mutex<Option<View>>> = LazyLock::new(|| Mutex::new(None));
+// A guest tick must never close or submit the host player's staff.
+#[derive(Default)]
+struct Client {
+    screen: Option<Open>,
+    pending: Option<String>,
+    close: bool,
+}
 
-fn open(host: &mut dyn ClientHost, mode: Mode, jungle: bool) {
-    *VIEW.lock().unwrap_or_else(|p| p.into_inner()) = None;
-    *SCREEN.lock().unwrap_or_else(|p| p.into_inner()) = Some(Open { mode, jungle, page: 0, deleted: 0 });
-    let _ = host.mod_screen_open(MOD);
+static CLIENTS: LazyLock<Mutex<HashMap<u128, Client>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn open(host: &mut dyn ClientHost, mode: Mode, jungle: bool, view: Option<View>) {
+    let Some(player) = host.local_player() else { return };
+    if host.mod_screen_open(MOD) {
+        let screen = Open { mode, jungle, view, size: [W, H], page: 0, deleted: 0 };
+        CLIENTS.lock().unwrap_or_else(|p| p.into_inner()).insert(
+            player.uuid(), Client { screen: Some(screen), ..Client::default() },
+        );
+    }
+}
+
+pub fn disconnect(player: u128) {
+    CLIENTS.lock().unwrap_or_else(|p| p.into_inner()).remove(&player);
 }
 
 fn ours(host: &dyn ClientHost) -> bool {
@@ -494,74 +507,117 @@ fn inside(m: [f32; 2], r: [f32; 4]) -> bool {
     m[0] >= r[0] && m[1] >= r[1] && m[0] < r[0] + r[2] && m[1] < r[1] + r[3]
 }
 
-/// The screens' frame: the dimmed world, the staff's panel, and the text (the buttons are not
-/// drawn, as written).
+/// Keep translated names and coordinates clear of the adjacent controls.
+fn label(draw: &mut dyn mod_api::DrawContext, text: &str, [x, y, width]: [f32; 3], color: u32, center: bool, shadow: bool) {
+    let pixels = draw.text_width(text).max(1.0);
+    let scale = (width / pixels).min(1.0);
+    let left = if center { x + (width - pixels * scale) / 2.0 } else { x };
+    draw.text_scaled(text, [left.floor(), y], color, shadow, scale);
+}
+
+fn button(draw: &mut dyn mod_api::DrawContext, mouse: [f32; 2], rect: [f32; 4], text: &str) {
+    let [x, y, width, _] = rect;
+    let sprite = if inside(mouse, rect) { "widget/button_highlighted" } else { "widget/button" };
+    // Keep both ends of the vanilla 200 x 20 button at their native scale.
+    let half = width / 2.0;
+    for (u, left) in [(0.0, x), (200.0 - half, x + half)] {
+        let _ = draw.sprite(sprite, [u, 0.0, half, 20.0], [left, y, half, 20.0], None);
+    }
+    label(draw, text, [x + 4.0, y + 6.0, width - 8.0], 0xFFFF_FFFF, true, true);
+}
+
 pub fn render(host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
     if !ours(host) {
         return;
     }
-    let mut screen = SCREEN.lock().unwrap_or_else(|p| p.into_inner());
-    let Some(open) = screen.as_mut() else { return };
-    let view = VIEW.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    let Some(player) = host.local_player() else { return };
+    let mut clients = CLIENTS.lock().unwrap_or_else(|p| p.into_inner());
+    let Some(open) = clients.get_mut(&player.uuid()).and_then(|c| c.screen.as_mut()) else { return };
+    let mouse = event.screen.mouse;
     let draw = &mut *event.draw;
     let size = draw.size();
-    *SIZE.lock().unwrap_or_else(|p| p.into_inner()) = size;
+    open.size = size;
     let [i0, j0] = origin(size);
     draw.fill_gradient([0.0, 0.0, size[0], size[1]], 0xC010_1010, 0xD010_1010);
     let texture = if open.jungle { "iceandfire:gui/myrmex_staff_jungle" } else { "iceandfire:gui/myrmex_staff_desert" };
     draw.sprite(texture, [0.0, 0.0, W, H], [i0, j0, W, H], None);
-    let colour = 0xFF00_0000 | if open.jungle { 0x35EA15 } else { 0xFFBF00 };
+    let colour = if open.jungle { 0xFF83_F464 } else { 0xFF30_1C09 };
     let (i, j) = (i0 + 10.0, j0 + 8.0);
     if open.deleted > 0 {
         open.deleted -= 1;
     }
-    let Some(v) = view else { return };
-    if open.mode == Mode::Staff {
-        let list = rooms(&v);
-        if list.len() <= PER_PAGE * open.page && open.page > 0 {
-            open.page -= 1;
-        }
-        for (row, (p, kind)) in list.iter().skip(PER_PAGE * open.page).take(PER_PAGE).enumerate() {
-            let line = tr(host, &format!("myrmex.message.room.{kind}"), &[p[0].to_string(), p[1].to_string(), p[2].to_string()]);
-            draw.text(&line, [i, j + 36.0 + row as f32 * 22.0], colour, false);
-        }
-    }
-    if !v.name.is_empty() {
-        let title = tr(host, "myrmex.message.colony_named", std::slice::from_ref(&v.name));
-        draw.text(&title, [i + 40.0 - (title.chars().count() / 2) as f32, j - 3.0], colour, false);
+    let Some(v) = &open.view else {
+        label(draw, &tr(host, "myrmex.message.staff_no_desc", &[]), [i, j + 64.0, W - 20.0], colour, true, open.jungle);
+        return;
+    };
+    let title = if v.name.is_empty() {
+        tr(host, "myrmex.message.colony", &[])
     } else {
-        draw.text(&tr(host, "myrmex.message.colony", &[]), [i + 80.0, j - 3.0], colour, false);
-    }
+        tr(host, "myrmex.message.colony_named", std::slice::from_ref(&v.name))
+    };
+    label(draw, &title, [i, j - 4.0, W - 20.0], colour, true, open.jungle);
     match open.mode {
         Mode::Staff => {
-            draw.text(&tr(host, "myrmex.message.hive_opinion", &[v.opinion.to_string()]), [i, j + 12.0], colour, false);
-            draw.text(&tr(host, "myrmex.message.rooms", &[]), [i, j + 25.0], colour, false);
+            let opinion = tr(host, "myrmex.message.hive_opinion", &[v.opinion.to_string()]);
+            label(draw, &opinion, [i, j + 10.0, 110.0], colour, false, open.jungle);
+            label(draw, &tr(host, "myrmex.message.rooms", &[]), [i, j + 20.0, 110.0], colour, false, open.jungle);
+            let toggle = if v.breed { "myrmex.message.disablebreeding" } else { "myrmex.message.enablebreeding" };
+            button(draw, mouse, [i0 + 124.0, j0 + 15.0, 120.0, 20.0], &tr(host, toggle, &[]));
+            let list = rooms(v);
+            let last = list.len().saturating_sub(1) / PER_PAGE;
+            open.page = open.page.min(last);
+            let delete = tr(host, "myrmex.message.delete", &[]);
+            for (row, (p, kind)) in list.iter().skip(PER_PAGE * open.page).take(PER_PAGE).enumerate() {
+                let line = tr(host, &format!("myrmex.message.room.{kind}"), &[p[0].to_string(), p[1].to_string(), p[2].to_string()]);
+                let y = j0 + 37.0 + row as f32 * 22.0;
+                label(draw, &line, [i, y + 6.0, 179.0], colour, false, open.jungle);
+                button(draw, mouse, [i0 + 193.0, y, 50.0, 20.0], &delete);
+            }
+            for (x, left) in [(5.0, true), (225.0, false)] {
+                if (left && open.page == 0) || (!left && open.page == last) { continue }
+                let rect = [i0 + x, j0 + 150.0, 23.0, 10.0];
+                let u = if inside(mouse, rect) { 23.0 } else { 0.0 };
+                let v = (if open.jungle { 110.0 } else { 87.0 }) + if left { 13.0 } else { 0.0 };
+                let _ = draw.sprite("iceandfire:gui/bestiary/widgets", [u, v, 23.0, 10.0], rect, None);
+            }
         }
         Mode::AddRoom { pos, .. } => {
             let line = tr(host, "myrmex.message.create_new_room", &[pos[0].to_string(), pos[1].to_string(), pos[2].to_string()]);
-            draw.text(&line, [i + 30.0, j + 6.0], colour, false);
+            label(draw, &line, [i, j + 10.0, W - 20.0], colour, true, open.jungle);
+            for (n, (_, key)) in ROOM_KINDS.iter().enumerate() {
+                let text = tr(host, &format!("myrmex.message.establishroom_{key}"), &[]);
+                button(draw, mouse, [i0 + 50.0, j0 + 35.0 + n as f32 * 25.0, 150.0, 20.0], &text);
+            }
         }
     }
 }
 
-/// A click on the screens' (undrawn) buttons.
+// The translation keys retain the original spelling.
+const ROOM_KINDS: [(&str, &str); 5] = [
+    ("food", "food"), ("nursery", "nursery"), ("entrance", "enterance_surface"),
+    ("bottom", "enterance_bottom"), ("misc", "misc"),
+];
+
+/// Handle the displayed staff or add-room controls.
 pub fn click(host: &dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent<'_>) -> mod_api::Flow {
     if !ours(host) || event.button != 0 {
         return mod_api::Flow::Continue;
     }
-    let mut screen = SCREEN.lock().unwrap_or_else(|p| p.into_inner());
-    let Some(open) = screen.as_mut() else { return mod_api::Flow::Continue };
-    let mut view_lock = VIEW.lock().unwrap_or_else(|p| p.into_inner());
-    let Some(v) = view_lock.as_mut() else { return mod_api::Flow::Cancel };
+    let Some(player) = host.local_player() else { return mod_api::Flow::Continue };
+    let mut clients = CLIENTS.lock().unwrap_or_else(|p| p.into_inner());
+    let Some(client) = clients.get_mut(&player.uuid()) else { return mod_api::Flow::Continue };
+    let Some(open) = &mut client.screen else { return mod_api::Flow::Continue };
+    let Some(v) = &mut open.view else { return mod_api::Flow::Cancel };
     let m = event.screen.mouse;
-    let [i0, j0] = origin(*SIZE.lock().unwrap_or_else(|p| p.into_inner()));
+    let [i0, j0] = origin(open.size);
     match open.mode {
         Mode::Staff => {
             if inside(m, [i0 + 124.0, j0 + 15.0, 120.0, 20.0]) {
                 v.breed = !v.breed;
                 return mod_api::Flow::Cancel;
             }
-            let total = rooms(v).len();
+            let list = rooms(v);
+            let total = list.len();
             if inside(m, [i0 + 5.0, j0 + 150.0, 23.0, 10.0]) {
                 if open.page > 0 {
                     open.page -= 1;
@@ -569,7 +625,7 @@ pub fn click(host: &dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent
                 return mod_api::Flow::Cancel;
             }
             if inside(m, [i0 + 225.0, j0 + 150.0, 23.0, 10.0]) {
-                if open.page < total / PER_PAGE {
+                if open.page < total.saturating_sub(1) / PER_PAGE {
                     open.page += 1;
                 }
                 return mod_api::Flow::Cancel;
@@ -581,7 +637,7 @@ pub fn click(host: &dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent
                 }
                 if inside(m, [i0 + 193.0, j0 + 37.0 + row as f32 * 22.0, 50.0, 20.0]) {
                     if open.deleted <= 0 {
-                        let (p, _) = rooms(v)[index];
+                        let (p, _) = list[index];
                         v.food.retain(|q| *q != p);
                         v.nursery.retain(|q| *q != p);
                         v.misc.retain(|q| *q != p);
@@ -594,12 +650,11 @@ pub fn click(host: &dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent
             }
         }
         Mode::AddRoom { pos, facing } => {
-            let kinds = ["food", "nursery", "entrance", "bottom", "misc"];
-            for (n, kind) in kinds.iter().enumerate() {
+            for (n, (kind, _)) in ROOM_KINDS.iter().enumerate() {
                 if inside(m, [i0 + 50.0, j0 + 35.0 + n as f32 * 25.0, 150.0, 20.0]) {
                     let body = format!("add {:032x} {kind} {} {} {} {facing}\n", v.uuid, pos[0], pos[1], pos[2]);
-                    PENDING.lock().unwrap_or_else(|p| p.into_inner()).push(body);
-                    CLOSE.store(true, Ordering::SeqCst);
+                    client.pending.get_or_insert(body);
+                    client.close = true;
                     return mod_api::Flow::Cancel;
                 }
             }
@@ -608,23 +663,20 @@ pub fn click(host: &dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent
     mod_api::Flow::Cancel
 }
 
-/// What the screens send, sent from the client's tick (the click hooks may not write).
-static PENDING: LazyLock<Mutex<Vec<String>>> = LazyLock::new(|| Mutex::new(Vec::new()));
-static CLOSE: AtomicBool = AtomicBool::new(false);
-
 /// The staff's screen closing (`removed`): its colony goes back to the server.
 pub fn closing(host: &dyn ClientHost, _event: &mut ScreenClosingEvent<'_>) {
     if !ours(host) {
         return;
     }
-    let open = SCREEN.lock().unwrap_or_else(|p| p.into_inner()).take();
-    if let Some(Open { mode: Mode::Staff, .. }) = open
-        && let Some(v) = VIEW.lock().unwrap_or_else(|p| p.into_inner()).clone()
-    {
+    let Some(player) = host.local_player() else { return };
+    let mut clients = CLIENTS.lock().unwrap_or_else(|p| p.into_inner());
+    let Some(client) = clients.get_mut(&player.uuid()) else { return };
+    client.close = false;
+    if let Some(Open { mode: Mode::Staff, view: Some(v), .. }) = client.screen.take() {
         let mut body = format!("set {:032x}\n", v.uuid);
         let rest = write_view(&v);
         body.push_str(&rest);
-        PENDING.lock().unwrap_or_else(|p| p.into_inner()).push(body);
+        client.pending = Some(body);
     }
 }
 
@@ -645,12 +697,18 @@ fn write_view(v: &View) -> String {
 
 /// Each client tick: an add-room click closes its screen; what waits goes to the server.
 pub fn client_tick(host: &mut dyn ClientHost) {
-    if CLOSE.swap(false, Ordering::SeqCst) {
-        SCREEN.lock().unwrap_or_else(|p| p.into_inner()).take();
+    let Some(player) = host.local_player() else { return };
+    let (close, pending) = {
+        let mut clients = CLIENTS.lock().unwrap_or_else(|p| p.into_inner());
+        let Some(client) = clients.get(&player.uuid()) else { return };
+        if client.screen.is_some() && !client.close { return }
+        let Some(client) = clients.remove(&player.uuid()) else { return };
+        (client.close, client.pending)
+    };
+    if close {
         host.mod_screen_close(MOD);
     }
-    let pending = std::mem::take(&mut *PENDING.lock().unwrap_or_else(|p| p.into_inner()));
-    for body in pending {
+    if let Some(body) = pending {
         let _ = host.send_payload_to_server(&channel(), PayloadBytes(body.into_bytes()));
     }
 }
@@ -661,10 +719,7 @@ pub fn logged_out(player: u128) {
 
 pub fn forget_all() {
     EDITS.lock().unwrap_or_else(|p| p.into_inner()).clear();
-    CLOSE.store(false, Ordering::SeqCst);
-    SCREEN.lock().unwrap_or_else(|p| p.into_inner()).take();
-    VIEW.lock().unwrap_or_else(|p| p.into_inner()).take();
-    PENDING.lock().unwrap_or_else(|p| p.into_inner()).clear();
+    CLIENTS.lock().unwrap_or_else(|p| p.into_inner()).clear();
 }
 
 #[cfg(test)]
