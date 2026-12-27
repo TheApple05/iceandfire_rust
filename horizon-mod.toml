@@ -1,6 +1,6 @@
 id = "iceandfire_rust"
 name = "Ice and Fire"
-version = "2.1.13-horizon.8"
+version = "2.1.13-horizon.9"
 description = "Ice and Fire 2.1.13 (Raptorfarian, Alexthe666) rewritten for Horizon: dragons, mythical creatures, their gear and their world."
 authors = ["Raptorfarian", "Alexthe666", "naqezis (Horizon port)", "TheApple05 (26.4.1 fork)"]
 # Ice and Fire's own licence (LICENSE) for the whole, and LGPL-3.0-or-later for the files from Ice and Fire

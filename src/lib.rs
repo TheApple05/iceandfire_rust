@@ -15,6 +15,7 @@ mod chains;
 mod creature;
 mod dragon;
 mod dread_torch;
+mod save_trace;
 mod egg_in_ice;
 mod enchant_bonus;
 mod events;
@@ -1656,6 +1657,18 @@ impl Hooks for Mod {
     fn trade_with_villager(&self, host: &mut dyn ServerHost, event: &mut mod_api::TradeWithVillagerEvent<'_>) {
         if creature::myrmex::Caste::of(event.kind).is_some() {
             creature::myrmex::traded(host, event.merchant);
+        }
+    }
+
+    fn world_save_start(&self, _host: &mut dyn ServerHost, event: &mut mod_api::WorldSaveStartEvent) {
+        if event.wait {
+            save_trace::start();
+        }
+    }
+
+    fn world_saved(&self, _host: &mut dyn ServerHost, event: &mut mod_api::WorldSavedEvent) {
+        if event.wait {
+            save_trace::complete();
         }
     }
 
