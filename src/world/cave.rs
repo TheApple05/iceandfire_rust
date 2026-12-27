@@ -191,6 +191,12 @@ impl StructureType for Cave {
         if (ox as i64).pow(2) + (oz as i64).pow(2) < SPAWN_DISTANCE * SPAWN_DISTANCE {
             return None;
         }
+        // The start stands at the land above the cave: the biome it asks for is the land's, as Ice
+        // and Fire's biome modifier chose the chunk by its biome.
+        let surface = cx.base_height(ox, oz, HeightmapType::WorldSurfaceWg);
+        if !cx.column_has_valid_biome(ox, oz, surface, surface) {
+            return None;
+        }
         // Under the ocean floor of the area, and never above 40 (Ice and Fire samples 20 by 20
         // blocks from its origin; here a grid of them).
         let mut floor = 40;
@@ -237,9 +243,6 @@ impl StructureType for Cave {
             }
         }
         let states = States::resolve(&self.keys, kind, cx.metadata()).ok()?;
-        // The start stands at the land above the cave: the biome it asks for is the land's, as Ice
-        // and Fire's biome modifier chose the chunk by its biome.
-        let surface = cx.base_height(ox, oz, HeightmapType::WorldSurfaceWg);
         let piece = CavePiece { kind, center, male, variant, age, seed, spheres, stalactites, states };
         Some(FoundStructure { position: [ox, surface, oz], pieces: vec![Arc::new(piece)] })
     }
@@ -435,8 +438,7 @@ impl StructurePiece for CavePiece {
                         continue;
                     }
                     let on_floor = cx.block([x, y - 1, z]).is_some_and(|b| s.floor.contains(&b.block()));
-                    let free = cx.block(p).is_some_and(|b| cx.is_air(b));
-                    if on_floor && free {
+                    if on_floor && cx.block(p).is_some_and(|b| cx.is_air(b)) {
                         self.hoard(cx, p);
                     }
                 }

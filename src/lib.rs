@@ -244,6 +244,7 @@ impl Hooks for Mod {
         dragon::charge::register(r);
         dragon::corpse::register(r);
         ice_spikes::register(r);
+        let _ = dread_torch::BLOCKS.set((r.block_key(dread_torch::TORCH), r.block_key(dread_torch::WALL)));
         let _ = dread_torch::PARTICLE.set(r.particle_key("iceandfire:dread_torch"));
         creature::siren_charm::register(r);
         let flute = r.item_key(creature::siren_charm::FLUTE);
@@ -1783,7 +1784,6 @@ impl Hooks for Mod {
         creature::statue::client_tick(host);
         skull::client_tick(host);
         armour3d::client_tick(host);
-        dread_torch::client_tick(host);
         album::client_tick(host);
         dragon::shoulder::client_tick(host);
         creature::pixie::client_tick(host);
@@ -1803,6 +1803,10 @@ impl Hooks for Mod {
         frozen::client_tick(host);
         dragon::camera::client_tick(host);
         chains::client_tick(host);
+    }
+
+    fn block_animate_tick(&self, host: &mut dyn ClientHost, event: &mut mod_api::BlockAnimateTickEvent<'_>) {
+        dread_torch::animate(host, event);
     }
 
     /// On a dragon's back the third-person camera sits further back.

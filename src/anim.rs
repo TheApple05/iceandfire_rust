@@ -22,6 +22,12 @@ impl<'a> Anim<'a> {
         Anim { pose: rest.to_vec(), rest }
     }
 
+    /// Apply procedural movement to an already blended pose without copying every bone again.
+    pub fn with_pose(rest: &'a [Pose], pose: Vec<Pose>) -> Self {
+        debug_assert_eq!(rest.len(), pose.len());
+        Anim { pose, rest }
+    }
+
     /// `walk`: about x.
     pub fn walk(&mut self, part: usize, speed: f32, degree: f32, invert: bool, offset: f32, weight: f32, f: f32, f1: f32) {
         self.pose[part][3] += rotation(speed, degree, invert, offset, weight, f, f1);

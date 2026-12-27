@@ -30,12 +30,28 @@ pub fn break_blocks(host: &mut dyn ServerHost, dragon: EntityRef, data: &DragonD
     let hardness = if stage <= 3 { 2.0 } else { 5.0 };
     let from = [lo[0].floor() as i32 - 1, lo[1].floor() as i32 + 1, lo[2].floor() as i32 - 1];
     let to = [hi[0].floor() as i32 + 1, hi[1].floor() as i32 + 2, hi[2].floor() as i32 + 1];
+    // The world surface is one above the last non-air block. Bail out only if the
+    // whole swept box is known clear. At chunk edges use the normal collision path.
+    if data.has(super::flag::FLYING) || data.has(super::flag::HOVERING) {
+        let columns: Vec<_> = (from[0]..=to[0])
+            .flat_map(|x| (from[2]..=to[2]).map(move |z| (x, z)))
+            .collect();
+        if let Ok(heights) = host.surface_heights(&level.dimension_id().to_string(), &columns, mod_api::Heightmap::WorldSurface)
+            && heights.len() == columns.len()
+            && heights.iter().all(|h| h.is_some_and(|top| top <= from[1]))
+        {
+            return;
+        }
+    }
     let mut broke = false;
     for x in from[0]..=to[0] {
         for y in from[1]..=to[1] {
             for z in from[2]..=to[2] {
                 let pos = [x, y, z];
                 let Some(state) = level.block_state(host, pos) else { continue };
+                if host.block_states().is_air(state) == Some(true) {
+                    continue;
+                }
                 let text = host.block_state_string(state).unwrap_or_default();
                 let name = text.split('[').next().unwrap_or("");
                 if name.is_empty()
@@ -56,7 +72,7 @@ pub fn break_blocks(host: &mut dyn ServerHost, dragon: EntityRef, data: &DragonD
                 if level.block_shape(host, state, pos, BlockShapeKind::Collision).is_none_or(|b| b.is_empty()) {
                     continue;
                 }
-                let Some(block) = level.block(host, pos) else { continue };
+                let block = state.block();
                 if host.block_in_tag(block, "iceandfire:dragon_block_break_blacklist") == Some(true) {
                     continue;
                 }

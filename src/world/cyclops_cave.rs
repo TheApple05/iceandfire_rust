@@ -355,6 +355,9 @@ impl StructureType for CyclopsCave {
             return None;
         }
         let y = cx.base_height(ox, oz, HeightmapType::WorldSurfaceWg);
+        if !cx.column_has_valid_biome(ox, oz, y, y) {
+            return None;
+        }
         if cx.base_height(ox, oz, HeightmapType::OceanFloorWg) < y {
             return None;
         }

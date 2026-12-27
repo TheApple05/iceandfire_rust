@@ -164,6 +164,9 @@ impl StructureType for PixieVillage {
             return None;
         }
         let y = cx.base_height(ox, oz, HeightmapType::WorldSurfaceWg);
+        if !cx.column_has_valid_biome(ox, oz, y, y) {
+            return None;
+        }
         let seed = cx.random().next_long() as u64;
         let states = States::resolve(&self.keys, cx.metadata()).ok()?;
         let piece = VillagePiece::lay_out([ox, y, oz], seed, states);

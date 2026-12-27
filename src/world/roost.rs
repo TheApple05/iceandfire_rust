@@ -311,6 +311,9 @@ impl StructureType for Roost {
             return None;
         }
         let oy = cx.base_height(ox, oz, HeightmapType::WorldSurfaceWg);
+        if !cx.column_has_valid_biome(ox, oz, oy, oy) {
+            return None;
+        }
         // `checkFluid`: never on water or lava.
         if matches!(cx.noise_column(ox, oz).get(oy - 1), NoiseBlock::Water | NoiseBlock::Lava) {
             return None;
@@ -465,7 +468,7 @@ impl RoostPiece {
             if d2(p, o) > shape.area_surface || y - o[1] >= 2 + (hash(self.seed, p, SURFACE) % 2) as i32 {
                 continue;
             }
-            if free(cx, [x, y - 1, z]) || cx.block([x, y - 1, z]).is_none() {
+            if cx.block([x, y - 1, z]).is_none_or(|b| cx.is_air(b)) {
                 continue;
             }
             let state = if free(cx, [x, y + 1, z]) { s.grass } else { s.dirt };

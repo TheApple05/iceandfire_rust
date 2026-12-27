@@ -479,22 +479,18 @@ impl DragonRenderer {
         }
     }
 
-    /// Interpolates keyframes `frames` at `phase` (one unit a frame, looping).
-    fn cycle(&self, frames: &[usize], phase: f32, out: &mut [Pose]) {
+    /// The two keyframes and blend at `phase` (one unit a frame, looping).
+    fn cycle(&self, frames: &[usize], phase: f32) -> (&[Pose], &[Pose], f32) {
         let n = frames.len();
         let phase = phase.rem_euclid(n as f32);
         let k = phase.floor() as usize % n;
         let t = phase - phase.floor();
         let a = self.poses[frames[k]];
         let b = self.poses[frames[(k + 1) % n]];
-        for ((o, x), y) in out.iter_mut().zip(a).zip(b) {
-            for i in 0..6 {
-                o[i] = x[i] + (y[i] - x[i]) * t;
-            }
-        }
+        (a, b, t)
     }
 
-    fn pose(&self, seen: Option<&Seen>, entity: &EntityRenderState) -> Vec<Pose> {
+    fn pose(&self, seen: Option<&Seen>, entity: &EntityRenderState, shoulder: bool) -> Vec<Pose> {
         let mut pose = self.poses[self.ground].to_vec();
         let partial = entity.partial;
         let p = |k: usize| -> f32 {
@@ -515,7 +511,6 @@ impl DragonRenderer {
             return pose;
         }
         let (fly, hover, sit, sleep, breathe, tackle) = (p(0), p(1), p(2), p(3), p(4), p(5));
-        let mut frame = vec![[0.0f32; 6]; pose.len()];
         // Its one-shot animation, and how far into it it is.
         let (anim_now, anim_tick) = match seen {
             Some(s) if s.anim != anim::NONE => (s.anim, s.anim_tick as f32 + partial),
@@ -527,7 +522,10 @@ impl DragonRenderer {
         if let Some(living) = &entity.living {
             let speed = (living.walk_animation_speed * 2.0).min(1.0) * (1.0 - fly);
             if speed > 0.01 {
-                self.cycle(&self.walk, living.walk_animation_pos * 0.35, &mut frame);
+                let (a, b, t) = self.cycle(&self.walk, living.walk_animation_pos * 0.35);
+                let mut frame: Vec<Pose> = a.iter().zip(b)
+                    .map(|(x, y)| std::array::from_fn(|i| x[i] + (y[i] - x[i]) * t))
+                    .collect();
                 for &h in &self.library.horns {
                     frame[h] = pose[h];
                 }
@@ -602,11 +600,12 @@ impl DragonRenderer {
         // up by 2 of each pose's 10).
         let aloft = seen.is_some_and(|s| s.data.has(flag::FLYING) || s.data.has(flag::HOVERING));
         if aloft || fly > 0.0 || hover > 0.0 {
-            self.cycle(&self.flight, entity.age * 0.2, &mut frame);
+            let (a, b, t) = self.cycle(&self.flight, entity.age * 0.2);
             let flying = self.poses[self.flying];
             for (k, part) in pose.iter_mut().enumerate() {
-                if frame[k][3..6] != flying[k][3..6] {
-                    part[3..6].copy_from_slice(&frame[k][3..6]);
+                let rotation = [3, 4, 5].map(|i| a[k][i] + (b[k][i] - a[k][i]) * t);
+                if rotation != flying[k][3..6] {
+                    part[3..6].copy_from_slice(&rotation);
                 }
             }
         }
@@ -616,10 +615,9 @@ impl DragonRenderer {
             let aloft = data.is_some_and(|d| d.has(flag::FLYING) || d.has(flag::HOVERING));
             let breathing = data.is_some_and(|d| d.has(flag::BREATHING));
             let walking = !aloft && fly <= 0.0 && hover <= 0.0;
-            pose = rig.move_on(&pose, entity.age, living, walking, sleeping, breathing);
+            pose = rig.move_on(pose, self.poses[self.ground], entity.age, living, walking, sleeping, breathing);
             if let Some(s) = seen {
                 let partial = entity.partial;
-                let shoulder = super::shoulder::render_offset(entity.id, partial).is_some();
                 // The neck turns out of a turn while it breathes fire (`turn_buffer`, reversed).
                 if breathing && !shoulder {
                     let a = s.turn.at(partial) / rig.neck.len() as f32;
@@ -680,12 +678,12 @@ impl Rig {
     /// tail, neck and toes wave; on the ground the walk sways the tail and neck, and at rest they
     /// drift; the body, thighs and arms breathe; breathing fire shakes the neck. The chain buffers
     /// go on after this (`pose`); its leg articulator is left out: the legs keep their poses.
-    fn move_on(&self, pose: &[Pose], age: f32, living: &mod_api::LivingRenderState, walking: bool, sleeping: bool, breathing: bool) -> Vec<Pose> {
+    fn move_on(&self, pose: Vec<Pose>, rest: &[Pose], age: f32, living: &mod_api::LivingRenderState, walking: bool, sleeping: bool, breathing: bool) -> Vec<Pose> {
         let (speed_walk, degree_walk, speed_fly, degree_fly) = (0.2, 0.5, 0.2, 0.5);
         let speed_idle = if sleeping { 0.025 } else { 0.05 };
         let degree_idle = if sleeping { 0.25 } else { 0.5 };
         let (limb, amount) = (living.walk_animation_pos, living.walk_animation_speed);
-        let mut a = Anim::new(pose);
+        let mut a = Anim::with_pose(rest, pose);
         a.face_target(living.y_rot, living.x_rot, 2.0, &self.neck);
         if !walking {
             a.bob(self.body, -speed_fly, degree_fly * 5.0, false, age, 1.0);
@@ -730,8 +728,8 @@ impl EntityRenderer for DragonRenderer {
             return Ok(());
         }
         let seen = SEEN.lock().ok().and_then(|s| s.get(&entity.id).cloned());
-        let data = seen.as_ref().map(|s| s.data.clone());
-        let (variant, stage, size, sleeping) = match &data {
+        let data = seen.as_ref().map(|s| &s.data);
+        let (variant, stage, size, sleeping) = match data {
             Some(d) if d.ready != 0 => (d.variant as usize, d.stage() as usize, d.render_size(), d.has(flag::SLEEPING)),
             // Not synced yet: a young adult red.
             _ => (0, 3, 9.0, false),
@@ -740,12 +738,13 @@ impl EntityRenderer for DragonRenderer {
             .as_ref()
             .map(|s| s.previous_pitch + (s.pitch - s.previous_pitch) * entity.partial)
             .unwrap_or(0.0);
-        let pose = self.pose(seen.as_ref(), entity);
+        let shoulder = super::shoulder::render_offset(entity.id, entity.partial);
+        let pose = self.pose(seen.as_ref(), entity, shoulder.is_some());
         let mut body = entity.living.as_ref().map(|l| l.body_rot).unwrap_or(entity.yaw);
         // A body shuts its eyes; half harvested it is bones (`getFireDragonTextures` with
         // `isModelDead`).
-        let dead = data.as_ref().is_some_and(|d| d.dead != 0);
-        let bones = data.as_ref().is_some_and(super::corpse::skeletal);
+        let dead = data.is_some_and(|d| d.dead != 0);
+        let bones = data.is_some_and(super::corpse::skeletal);
         let sprite = if bones {
             &self.skeleton[stage.clamp(1, 5) - 1]
         } else {
@@ -754,7 +753,7 @@ impl EntityRenderer for DragonRenderer {
 
         draw.push();
         // On a shoulder: drawn at its place on the carrier as he is drawn, facing his look.
-        if let Some((offset, yaw)) = super::shoulder::render_offset(entity.id, entity.partial) {
+        if let Some((offset, yaw)) = shoulder {
             draw.translate([offset[0] as f32, offset[1] as f32, offset[2] as f32]);
             body = yaw;
         }
@@ -771,7 +770,7 @@ impl EntityRenderer for DragonRenderer {
             tabula::apply(&mut model, &pose);
             let drawn = draw.model_part(&model, sprite, 0xFFFFFF);
             // Its armour, the whole model again in each piece's texture (`LayerDragonArmor`).
-            if let Some(d) = &data {
+            if let Some(d) = data {
                 for (piece, &o) in d.armor.iter().enumerate() {
                     if (1..=8).contains(&o) {
                         let _ = draw.model_part(&model, &self.armor[piece][o as usize - 1], 0xFFFFFF);

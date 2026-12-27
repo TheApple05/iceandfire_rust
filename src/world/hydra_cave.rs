@@ -428,6 +428,9 @@ impl StructureType for HydraCaves {
             return None;
         }
         let y = cx.base_height(ox, oz, HeightmapType::WorldSurfaceWg);
+        if !cx.column_has_valid_biome(ox, oz, y, y) {
+            return None;
+        }
         for (dx, dz) in [(2, -2), (2, 2), (-2, -2), (-2, 2)] {
             if cx.base_height(ox + dx, oz + dz, HeightmapType::WorldSurfaceWg) <= y - 3 {
                 return None;
