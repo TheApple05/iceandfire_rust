@@ -266,14 +266,14 @@ pub fn forget(id: u32) {
 pub fn forget_all() {
     CHARMS.lock().unwrap_or_else(|p| p.into_inner()).clear();
     LOVED.lock().unwrap_or_else(|p| p.into_inner()).clear();
-    *CHARMED_VIEW.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    CHARMED_VIEW.lock().unwrap_or_else(|p| p.into_inner()).clear();
 }
 
 // ---- the client's pink sight -------------------------------------------------------------------
 
 static TOKEN: OnceLock<ToClient<String>> = OnceLock::new();
-/// The local player's charm as the server said: the siren's hair, or none.
-static CHARMED_VIEW: Mutex<Option<u8>> = Mutex::new(None);
+/// Only players who received a charm should see the veil.
+static CHARMED_VIEW: LazyLock<Mutex<HashSet<u128>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
 /// The HUD layer the pink is drawn in, below every other.
 pub const LAYER: &str = "iceandfire:siren_sight";
 
@@ -281,9 +281,15 @@ pub const LAYER: &str = "iceandfire:siren_sight";
 pub fn register(r: &mut dyn Registrar) {
     let token = r.payload_handlers().registrar("1").play_to_client_typed::<String>(
         PayloadId("iceandfire:siren_charm".into()),
-        |line, _| {
+        |line, cx| {
+            let player = cx.player().map_err(|e| format!("{e:?}"))?;
             let hair = line.trim().parse::<i32>().unwrap_or(-1);
-            *CHARMED_VIEW.lock().unwrap_or_else(|p| p.into_inner()) = (hair >= 0).then_some(hair.min(2) as u8);
+            let mut views = CHARMED_VIEW.lock().unwrap_or_else(|p| p.into_inner());
+            if hair >= 0 {
+                views.insert(player.uuid());
+            } else {
+                views.remove(&player.uuid());
+            }
             Ok(())
         },
     );
@@ -299,24 +305,18 @@ fn send(host: &mut dyn ServerHost, player: PlayerRef, hair: Option<u8>) {
 
 /// The pink sight (`siren.json`: the picture in rose-tinted grey) while charmed: a rose veil over
 /// the world, under the HUD.
-pub fn draw_sight(layer: &str, draw: &mut dyn DrawContext) {
-    if layer != LAYER || CHARMED_VIEW.lock().unwrap_or_else(|p| p.into_inner()).is_none() {
+pub fn draw_sight(host: &dyn ClientHost, layer: &str, draw: &mut dyn DrawContext) {
+    if layer != LAYER { return }
+    let views = CHARMED_VIEW.lock().unwrap_or_else(|p| p.into_inner());
+    if views.is_empty() || !host.local_player().is_some_and(|player| views.contains(&player.uuid())) {
         return;
     }
     let [w, h] = draw.size();
     draw.fill([0.0, 0.0, w, h], 0x80FF527A);
 }
 
-/// On the client, when the world closes.
-pub fn client_forget() {
-    *CHARMED_VIEW.lock().unwrap_or_else(|p| p.into_inner()) = None;
-}
-
-/// Each client tick: without a world, no charm.
-pub fn client_tick(host: &mut dyn ClientHost) {
-    if host.local_player().is_none() {
-        client_forget();
-    }
+pub fn client_forget(player: u128) {
+    CHARMED_VIEW.lock().unwrap_or_else(|p| p.into_inner()).remove(&player);
 }
 
 // ---- love --------------------------------------------------------------------------------------

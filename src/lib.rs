@@ -1468,9 +1468,13 @@ impl Hooks for Mod {
         }
     }
 
-    fn client_player_logging_out(&self, _host: &mut dyn ClientHost, _event: &mut mod_api::ClientPlayerLoggingOutEvent) {
-        dragon::controls::disconnect();
-        creature::siren_charm::client_forget();
+    fn client_player_logging_out(&self, host: &mut dyn ClientHost, event: &mut mod_api::ClientPlayerLoggingOutEvent) {
+        if let Some(player) = event.uuid.or_else(|| host.local_player().map(|p| p.uuid())) {
+            dragon::controls::disconnect(player);
+            bestiary::screen::disconnect(player);
+            dragon::camera::disconnect(player);
+            creature::siren_charm::client_forget(player);
+        }
     }
 
     /// A leaving player's passengers get off.
@@ -1788,12 +1792,11 @@ impl Hooks for Mod {
         creature::deathworm::client_tick(host);
         creature::hippocampus::client_tick(host);
         creature::siren::client_tick(host);
-        creature::siren_charm::client_tick(host);
         creature::sea_serpent::client_tick(host);
         creature::hydra::client_tick(host);
         creature::myrmex::render::client_tick(host);
         creature::myrmex::staff::client_tick(host);
-        bestiary::screen::client_tick();
+        bestiary::screen::client_tick(host);
         cockatrice::client_tick(host);
         amphithere::client_tick(host);
         dread::render::client_tick(host);
@@ -1803,8 +1806,8 @@ impl Hooks for Mod {
     }
 
     /// On a dragon's back the third-person camera sits further back.
-    fn camera_distance(&self, _host: &dyn ClientHost, event: &mut mod_api::CameraDistanceEvent<'_>) {
-        dragon::camera::distance(event.entity, &mut event.distance);
+    fn camera_distance(&self, host: &dyn ClientHost, event: &mut mod_api::CameraDistanceEvent<'_>) {
+        dragon::camera::distance(host, event.entity, &mut event.distance);
     }
 
     /// A frozen creature sits in its ice.
@@ -1843,8 +1846,8 @@ impl Hooks for Mod {
         event.layers.push(mod_api::GuiLayer { id: creature::siren_charm::LAYER.to_string(), placement: mod_api::GuiLayerPlacement::BelowAll });
     }
 
-    fn gui_layer_draw(&self, _host: &dyn ClientHost, event: &mut mod_api::GuiLayerDrawEvent<'_>) {
-        creature::siren_charm::draw_sight(event.layer, event.draw);
+    fn gui_layer_draw(&self, host: &dyn ClientHost, event: &mut mod_api::GuiLayerDrawEvent<'_>) {
+        creature::siren_charm::draw_sight(host, event.layer, event.draw);
     }
 
     fn register_entity_renderers(&self, _context: &RegistrationContext, event: &mut RegisterEntityRenderersEvent<'_>) {

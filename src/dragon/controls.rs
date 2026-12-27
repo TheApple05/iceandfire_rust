@@ -7,7 +7,8 @@
 //! keys (`player_input`) only for a LAN guest, and never Ice and Fire's own keys.
 use crate::ride::{self, input};
 use mod_api::{ClientHost, KeyRegistration, PayloadId, Registrar, ToServer, VarInt};
-use std::sync::{Mutex, OnceLock};
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, OnceLock};
 
 /// The mod's id, which owns its key mappings.
 const MOD: &str = crate::MOD_ID;
@@ -30,11 +31,11 @@ const MOVEMENT: [(&str, i32); 7] = [
 ];
 
 static TOKEN: OnceLock<ToServer<VarInt>> = OnceLock::new();
-/// The keys the server was last told.
-static SENT: Mutex<Option<i32>> = Mutex::new(None);
+/// Local players share the process, but each has a separate connection.
+static SENT: LazyLock<Mutex<HashMap<u128, i32>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-pub fn disconnect() {
-    *SENT.lock().unwrap_or_else(|p| p.into_inner()) = None;
+pub fn disconnect(player: u128) {
+    SENT.lock().unwrap_or_else(|p| p.into_inner()).remove(&player);
 }
 
 /// At load: the dragon keys on Options > Controls, and the payload that carries a rider's keys.
@@ -55,9 +56,7 @@ pub fn register(r: &mut dyn Registrar) {
 
 /// Each client tick: the keys the local player holds, sent when they change.
 pub fn client_tick(host: &mut dyn ClientHost) {
-    if host.local_player().is_none() {
-        return;
-    }
+    let Some(player) = host.local_player() else { return };
     let mut keys = 0;
     // Sent whether or not it rides (the client can't read its vehicle): the server only
     // steers by a rider's keys, and a change is a few bytes, as vanilla's own `PlayerInput`.
@@ -74,10 +73,10 @@ pub fn client_tick(host: &mut dyn ClientHost) {
         }
     }
     let mut sent = SENT.lock().unwrap_or_else(|p| p.into_inner());
-    if Some(keys) != *sent
+    if sent.get(&player.uuid()) != Some(&keys)
         && let Some(token) = TOKEN.get()
         && token.send(host, &VarInt(keys)).is_ok()
     {
-        *sent = Some(keys);
+        sent.insert(player.uuid(), keys);
     }
 }

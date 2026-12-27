@@ -10,7 +10,6 @@ use mod_api::{
     ScreenMouseButtonPressedPreEvent, ScreenRenderPostEvent, SoundPlay,
 };
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
 const MOD: &str = crate::MOD_ID;
@@ -21,7 +20,7 @@ const BOOK: &str = "iceandfire:gui/bestiary/bestiary";
 const WIDGETS: &str = "iceandfire:gui/bestiary/widgets";
 pub(super) const D0: &str = "iceandfire:gui/bestiary/drawings_0";
 pub(super) const D1: &str = "iceandfire:gui/bestiary/drawings_1";
-/// The text's colour, the title's, and the register's labels (`0X303030`, `0X7A756A`, white).
+/// Text and register labels use dark ink on parchment.
 const INK: u32 = 0xFF30_3030;
 const TITLE: u32 = 0xFF7A_756A;
 
@@ -34,35 +33,46 @@ struct Book {
     index_total: i32,
     kind: Option<usize>,
     page: i32,
+    size: [f32; 2],
+    ticks: i32,
 }
 
-static OPEN: LazyLock<Mutex<Option<Book>>> = LazyLock::new(|| Mutex::new(None));
+// A split-screen guest has a different book and viewport in the same process.
+static OPEN: LazyLock<Mutex<HashMap<u128, Book>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 /// The text files read so far, by resource.
 static TEXTS: LazyLock<Mutex<HashMap<String, Option<Arc<[String]>>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static KEYS: LazyLock<Mutex<HashMap<String, Option<ItemKey>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
-/// The client's ticks (`player.tickCount`'s stand-in for the switching pictures).
-static TICKS: AtomicI32 = AtomicI32::new(0);
-/// The GUI's size at the last frame, for the clicks.
-static SIZE: Mutex<[f32; 2]> = Mutex::new([0.0, 0.0]);
 
 /// `openBestiaryGui`: the book with `kinds`, on its register.
 pub fn open(host: &mut dyn ClientHost, kinds: Vec<usize>) {
     let total = if kinds.is_empty() { 1 } else { (kinds.len() as i32 + 9) / 10 };
-    *OPEN.lock().unwrap_or_else(|p| p.into_inner()) = Some(Book { kinds, index: true, index_page: 0, index_total: total, kind: None, page: 0 });
-    let _ = host.mod_screen_open(MOD);
+    let Some(player) = host.local_player() else { return };
+    let book = Book { kinds, index: true, index_page: 0, index_total: total, kind: None, page: 0, size: [0.0; 2], ticks: 0 };
+    if host.mod_screen_open(MOD) {
+        OPEN.lock().unwrap_or_else(|p| p.into_inner()).insert(player.uuid(), book);
+    }
 }
 
 fn ours(host: &dyn ClientHost) -> bool {
     host.mod_screen() == Some(MOD)
 }
 
-pub fn client_tick() {
-    TICKS.fetch_add(1, Ordering::Relaxed);
+pub fn client_tick(host: &dyn ClientHost) {
+    if ours(host)
+        && let Some(player) = host.local_player()
+        && let Some(book) = OPEN.lock().unwrap_or_else(|p| p.into_inner()).get_mut(&player.uuid())
+    {
+        book.ticks = book.ticks.wrapping_add(1);
+    }
+}
+
+pub fn disconnect(player: u128) {
+    OPEN.lock().unwrap_or_else(|p| p.into_inner()).remove(&player);
 }
 
 pub fn closing(host: &dyn ClientHost, _event: &mut ScreenClosingEvent<'_>) {
-    if ours(host) {
-        OPEN.lock().unwrap_or_else(|p| p.into_inner()).take();
+    if ours(host) && let Some(player) = host.local_player() {
+        disconnect(player.uuid());
     }
 }
 
@@ -305,11 +315,12 @@ pub fn render(host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
     if !ours(host) {
         return;
     }
-    let guard = OPEN.lock().unwrap_or_else(|p| p.into_inner());
-    let Some(book) = guard.as_ref() else { return };
+    let Some(player) = host.local_player() else { return };
+    let mut guard = OPEN.lock().unwrap_or_else(|p| p.into_inner());
+    let Some(book) = guard.get_mut(&player.uuid()) else { return };
     let draw = &mut *event.draw;
     let size = draw.size();
-    *SIZE.lock().unwrap_or_else(|p| p.into_inner()) = size;
+    book.size = size;
     let layout = Layout::new(size);
     let mouse = layout.local(event.screen.mouse);
     // `renderBackground`: the world dimmed.
@@ -322,7 +333,7 @@ pub fn render(host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
         let lines = lines(host, kind, book.page);
         let mut p = Painter::new(host, &mut *draw, [layout.scale, layout.scale, layout.left, layout.top]);
         from_tags(&mut p, &lines);
-        pages::draw(&mut p, kind, book.page, TICKS.load(Ordering::Relaxed));
+        pages::draw(&mut p, kind, book.page, book.ticks);
         text(&mut p, host, kind, &lines);
         // The original draws both page numbers at the same position. Center each in its footer.
         for side in 0..2 {
@@ -368,9 +379,10 @@ pub fn click(host: &dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent
     if !ours(host) || event.button != 0 {
         return Flow::Continue;
     }
+    let Some(player) = host.local_player() else { return Flow::Continue };
     let mut guard = OPEN.lock().unwrap_or_else(|p| p.into_inner());
-    let Some(book) = guard.as_mut() else { return Flow::Continue };
-    let layout = Layout::new(*SIZE.lock().unwrap_or_else(|p| p.into_inner()));
+    let Some(book) = guard.get_mut(&player.uuid()) else { return Flow::Continue };
+    let layout = Layout::new(book.size);
     let mouse = layout.local(event.screen.mouse);
     if inside(mouse, 15, 215, 23, 10) {
         if book.index {
@@ -403,7 +415,7 @@ pub fn click(host: &dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent
         return Flow::Cancel;
     }
     if book.index {
-        for (i, &kind) in book.kinds.clone().iter().enumerate() {
+        for (i, &kind) in book.kinds.iter().enumerate() {
             let i = i as i32;
             if i < 10 * book.index_page || i >= 10 * (book.index_page + 1) {
                 continue;
